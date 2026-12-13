@@ -1,5 +1,5 @@
 # Knowledge Base
-Last updated: 2026-10-25T19:40:54.980011
+Last updated: 2026-12-14T04:13:58.836563
 
 ## [got-20260616055758-f1d951]
 Category: gotcha
@@ -116,9 +116,12 @@ Post-FFI output validation — validate outputs from C/C++ calls before returnin
 ## [got-20260724134324-46e739]
 Category: gotcha
 Tags: numerical, cpp, validation, solver, simulation
-Changed: 2026-07-24T13:43:24.749980
+Changed: 2026-12-14T04:13:05.692553
+Status: observed
+Evidence: tmp/s3-synth-report.md F-013; tmp/s5-verify-synth-report.md M1; hpgl-reborn@fdfaf62:src/geo_bsd/hpgl/gauss_solver.cpp
+Reviewed: 2026-12-14T04:13:05.692553
 
-Validate ALL inputs a solver/gate uses, and make admission gates use the SAME predicate as the solve they guard. (1) Partial input validation within one function: validating the primary matrix A for NaN/Inf but not the RHS vectors B/B0/B1 lets NaN slip into dpotrf_/dpotrs_/gauss_solve and propagate NaN solutions (F-24, both-found by 4 agents); enumerate ALL vector/matrix inputs (primary matrix, RHS vectors, work arrays) and scan each, and make the error path for secondary inputs match the primary path. (2) Gate geometry must match the solve's admission predicate: an ndmin gate counting originals with a box+threshold geometry while the solve admits by ellipsoid covariance diverges in BOTH directions — it counts a datum the solve excludes (marginal draw despite the ndmin contract) or excludes a datum the solve's fallback would serve (under-admission) (R-17, R2-08, R2-06, E-M58, E-M84). A gate that decides admission must count the solve's own candidate set / replicate its exact box-threshold-ellipsoid test, and the gate cost must stay bounded to solve cost. Checklist: (a) enumerate every input to a solver and scan each for non-finite; (b) for any pre-solve gate, verify it admits exactly the nodes the solve would serve — test the far-field fallback case in both directions.
+Validate ALL inputs a solver/gate uses, and make admission gates use the SAME predicate as the solve they guard. (1) Partial input validation within one function: validating the primary matrix A for NaN/Inf but not the RHS vectors B/B0/B1 lets NaN slip into dpotrf_/dpotrs_/gauss_solve and propagate NaN solutions (F-24, both-found by 4 agents); enumerate ALL vector/matrix inputs (primary matrix, RHS vectors, work arrays) and scan each, and make the error path for secondary inputs match the primary path. (2) Gate geometry must match the solve's admission predicate: an ndmin gate counting originals with a box+threshold geometry while the solve admits by ellipsoid covariance diverges in BOTH directions — it counts a datum the solve excludes (marginal draw despite the ndmin contract) or excludes a datum the solve's fallback would serve (under-admission) (R-17, R2-08, R2-06, E-M58, E-M84). A gate that decides admission must count the solve's own candidate set / replicate its exact box-threshold-ellipsoid test, and the gate cost must stay bounded to solve cost. Replicate by calling the solve's own helper and constants; a formula restated in a second file is a second implementation and drifts from the kernel it gates — a work-budget mirror written separately had to be re-pointed at the shared estimate. Checklist: (a) enumerate every input to a solver and scan each for non-finite; (b) for any pre-solve gate, verify it admits exactly the nodes the solve would serve — test the far-field fallback case in both directions.
 
 ## [got-20260724221118-8aecf5]
 Category: gotcha
@@ -234,10 +237,15 @@ LAPACK reads matrices COLUMN-major (Fortran order): test data written in row-maj
 
 ## [got-20260802015814-729334]
 Category: gotcha
-Tags: build, packaging, python, api
-Changed: 2026-08-02T01:58:14.559709
+Tags: build, packaging, python, api, cpp, headers
+Changed: 2026-12-14T04:13:16.524387
+Status: observed
+Evidence: tmp/s3-synth-report.md F-057; hpgl-reborn@working tree, HEAD fdfaf62:src/geo_bsd/hpgl/kriging_constraints.h
+Reviewed: 2026-12-14T04:13:16.524387
 
 Packaging must ship every importable module and match the documented public API. (a) The install list (scikit-build-core/CMake install(FILES)) must include every module imported unconditionally at import time — a module added to the tree but not the install list produces a wheel that ModuleNotFoundError on import even though in-tree tests pass (F-10, PFA repeat regression). (b) scikit-build sdist include wins over exclude: exclude patterns do NOT reliably drop files a broader include pattern pulls in, so stale binaries/.pyc ship and shadow the fresh build (I2-44: sdist shipped 17 stale artifacts) — verify the actual sdist contents after build (extract and list binaries/.pyc). (c) Documented public API must be smoke-tested at the TOP-LEVEL import: names documented as public but missing from __init__ raise AttributeError while tests pass via submodule imports (gtsim_2ind, SGSConfig/SISConfig/GTSIMConfig); re-export everything documented and test 'from pkg import X' for every documented name. Checklist: (a) when adding a Python module, add it to the install list; (b) test: pip install the built wheel in a clean venv and import; (c) after any sdist build, extract and grep for binaries/.pyc; (d) smoke-test the documented public surface at the top level.
+
+The same completeness rule applies to installed C++ headers: every installed public header must compile against the installed include set. A header that includes a header not in the install list passes in-tree and fails for a downstream consumer. Checklist: (e) compile each installed header as a standalone consumer test in the install tree.
 
 ## [got-20260802015819-d37416]
 Category: gotcha
@@ -256,18 +264,26 @@ GSLIB file format (Deutsch & Journel; 'GEO-EAS' family ASCII, space-delimited, F
 ## [pat-20260802092553-868986]
 Category: pattern
 Tags: regression, fix, verification, stats-wiring
-Changed: 2026-08-02T09:25:53.396614
+Changed: 2026-12-14T04:13:16.613807
+Status: observed
+Evidence: tmp/s3-synth-report.md fix-quality metric (F-032 git-proven fix-introduced); tmp/s4i2-synth-report.md G-16 fix-introduced; hpgl-reborn@working tree, HEAD fdfaf62:src/geo_bsd/hpgl/sequential_gaussian_simulation.cpp
+Reviewed: 2026-12-14T04:13:16.613807
 
 fix-introduced regression escapes on fix-modified lines: fix agents routinely ship new defects on the exact lines they ADD or MODIFY, and their own verification misses them because it checks the fix intent, not the new code. In hpgl-reborn v2.0.1: F1 (SIS expected-count formula added by F-M6-py produced spurious 'could not be kriged' warning on every successful 2-category run - empirically 65/128), F2 (geo.py doc block modified by F-N1 left a false median_ik/IK claim - F-N1 doc-error class recurring on the same lines), F8/F9/F10 (m_mean numerator/denominator scale mismatches in NEW F-M5/F-M6 stats code), F11 (sgs expected overcounts ndmin-skips - line added by F-M6-py), F12 (F-M16 rejection over-applied to ellipse-mask path). The F-33 stats-wiring class was repeatedly half-applied across wrappers (geo.py hotspot: 6 PRIOR_FIX_ATTEMPT findings; cokriging/OK/SGS/SIS each missed the same wiring SK/LVM got). Fix: post-fix review MUST treat fix-added lines with the same adversarial rigor as pre-existing code - diff-verify every added/modified line, test the exact branch the fix touches (2-category not just 3-category SIS), and when a wiring pattern is applied to one wrapper, mechanically audit ALL sibling wrappers for the same wiring. Checklist: (a) after any fix, re-audit git diff added lines as new defects, (b) test the fix's edge-case branch (not just the nominal path), (c) for cross-layer counters (Python expected formula vs C++ per-branch eval counts), verify the counting semantics match branch-by-branch.
 
 ## [pat-20260802092606-5ce233]
 Category: pattern
 Tags: caps, performance, validation, complexity, memory, aggregate, threads
-Changed: 2026-10-24T20:56:58.323578
+Changed: 2026-12-14T04:13:16.250202
+Status: observed
+Evidence: tmp/s4i2-synth-report.md G-01,G-02,G-16 (fix-design gap 1); tmp/s5-verify-synth-report.md M2; hpgl-reborn@working tree, HEAD fdfaf62:src/geo_bsd/hpgl/indicator_kriging.h
+Reviewed: 2026-12-14T04:13:16.250202
 
 Size/work caps must bound the right quantity, at the right value, in the right language, at every entry point. (1) COUNT caps do NOT bound WORK: a count cap (max points, max neighbours, grid cells) bounds allocations, not iteration complexity — O(n^2 x lag) or window x grid loops remain effectively infinite (calc_variograms_from_point_set is O(size^2 x lag); MAX_WINDOW_VOLUME caps offsets while the inner loop iterates all grid cells). Derive the worst-case total work as a single number (pairs x lags, window x grid) and cap THAT, for EVERY entry point (grid AND point-set). (2) A work cap's CONSTANT must be validated against the real loop cost — an existing cap can under-estimate the true work by orders of magnitude and is then not a cap at all (GridStyle cap under-estimated n^2 x NumLags by 5e5-7e5x; MovingAverage cap bounded MEMORY not WORK; a cap that passes a multi-hour input is not a cap). (3) Caps mirrored across LANGUAGES must be calibrated per-language throughput, not copied: a C++ cap of 1e12 mirrored verbatim into pure Python (4-4.6e7 units/s) hangs for ~6h-108 days; derive the Python cap from a bounded worst-case runtime (guarantee parity, not constant parity) and comment the divergence. (4) Every user-controlled size/count parameter needs a HARD cap at the Python boundary AND re-enforced in C++ (a warning is not a cap); API-boundary caps must match internal algorithm limits (1e7 API vs 1e5 internal silently routes to mean-fill); caps must fire BEFORE allocation. (5) Landing a cap/limit change is itself regression-prone: enumerate the real worst-case arithmetic and test every LEGAL boundary (radius 10x, zero/edge values, coincident points, shipped book workflows) — SCAN_LIMIT/FALLBACK_WINDOW collapsed the effective search radius to ~8-10.6 cells, a clamp made lag 0 unbinable, a 100000->10000 cap broke pinned tests; 10 of 18 post-fix findings were fix-introduced from cap/normalization changes. Checklist: (a) cap the work-estimate, not each count; (b) sanity-check the cap constant against a measured worst-case runtime; (c) per-language calibration with the divergence rationale in a comment; (d) hard caps both sides, firing before allocation; (e) grep shipped workflows that exercise the class before landing a cap change.
 
 (6) Per-object caps do not bound a CALL: K per-category covariance structures each pass their own cap while one call allocates all K (K up to 255 is legal), and a workspace declared inside `#pragma omp parallel` multiplies residency by thread count - account 16*n^2 bytes per thread, not per process. An aggregate budget must count the allocation the lookup actually makes (max(cov box, neighbour box) per structure, summed over structures) and fire before any allocation; it must also not fall below the library's own documented per-object worst case, which would reject legal inputs - state both bounds and pin one legal boundary case.
+
+(7) Price the allocation the call makes, not the one the model describes: a cost model counting only occupied cells misses a per-slot pointer vector allocated unconditionally (8 B per slot; 2.03 GiB across K=33 structures at a 202^3 grid with zero conditioning data), and a gate that sums one structure at a time misses per-lookup temporary structures replicated K times (K legal up to 255 on the SIS/IK leg, 688x the work budget). (8) A budget predicate estimated from parameter bounds rather than the admitted volume false-rejects legal runs: N x min(max_neighbours, 10000)^3 exceeds a 1e15 budget for a 1001-cell run at max_neighbours=10000 although its real search box is 847 offsets; estimate from the search box actually admitted and share one predicate function across every entry point and mirror so the sites cannot drift.
 
 ## [got-20260802092612-329455]
 Category: gotcha
@@ -325,9 +341,12 @@ GSLIB reference-scope verification: an algorithm change taken from a GSLIB refer
 ## [pat-20260802223306-eb50d0]
 Category: pattern
 Tags: ffi, python, numpy, mutation, validation
-Changed: 2026-08-02T22:33:06.748138
+Changed: 2026-12-14T04:13:58.031473
+Status: observed
+Evidence: tmp/s3-synth-report.md F-006,F-016; tmp/s4i2-synth-report.md G-16; tmp/s5-verify-synth-report.md M2; hpgl-reborn@working tree, HEAD fdfaf62:src/geo_bsd/hpgl/cdf_utils.h
+Reviewed: 2026-12-14T04:13:58.031473
 
-Do not corrupt caller-owned data — and never mutate before validation. (a) numpy ravel()/ravel('K') return a VIEW when contiguous; in-place writes through the view mutate the CALLER's buffer even if the wrapper later restores its own attribute (prop.data = copy hides the corruption but the caller's aliased array is already destroyed) (M-24/M-25). Copy inputs BEFORE any in-place write when the contract promises non-mutation. (b) Validate BEFORE destructive in-place mutation: SGS-LVM performed the forward-CDF transform in-place on the caller's conditioning data BEFORE the radius-guard throw, so a failed run destroyed the direct-C caller's input (E2-112; Python protected only because it clones). Order all throwing validation/allocation BEFORE the first in-place write; when a function mutates its input, document it or operate on a private copy. (c) Invariants enforced only at construction are broken by public property setters: setters (prop.mask=..., prop.data=...) reassign via numpy.require+contiguity checks with NO shape-match validation while the FFI layer checks data.size but never mask.size, so C++ indexing mask by data size is a heap OOB write (2-M-15); setters must re-validate cross-array invariants and FFI constructors must size-check EVERY buffer. Checklist: (a) any wrapper writing into an input array operates on a private copy, not a view — restoring an attribute after corrupting a shared view is not a fix; (b) all throws precede the first in-place write — test the failing path leaves caller data intact; (c) paired-buffer APIs re-validate the shape invariant on setters, and FFI validates every array C++ indexes.
+Do not corrupt caller-owned data — and never mutate before validation. (a) numpy ravel()/ravel('K') return a VIEW when contiguous; in-place writes through the view mutate the CALLER's buffer even if the wrapper later restores its own attribute (prop.data = copy hides the corruption but the caller's aliased array is already destroyed) (M-24/M-25). Copy inputs BEFORE any in-place write when the contract promises non-mutation. (b) Validate BEFORE destructive in-place mutation: SGS-LVM performed the forward-CDF transform in-place on the caller's conditioning data BEFORE the radius-guard throw, so a failed run destroyed the direct-C caller's input (E2-112; Python protected only because it clones). Order all throwing validation/allocation BEFORE the first in-place write; when a function mutates its input, document it or operate on a private copy. (c) Invariants enforced only at construction are broken by public property setters: setters (prop.mask=..., prop.data=...) reassign via numpy.require+contiguity checks with NO shape-match validation while the FFI layer checks data.size but never mask.size, so C++ indexing mask by data size is a heap OOB write (2-M-15); setters must re-validate cross-array invariants and FFI constructors must size-check EVERY buffer. (d) Ordering is a property of every throw site, not one guard: a later-added work-budget or validation gate placed after the in-place transform re-opens the same defect even when the earlier seed/radius/type guards were correctly hoisted, and a C entry that does not mirror the kernel gate is the same gap from the other side. The failure path cannot be repaired after the fact by a compensating back-transform: it sits after the gate and the C entry returns before it, so the caller keeps half-transformed data; mirror the gate's predicate before the first in-place write and pin the failing path by asserting the caller's buffer is unchanged after the throw. Hoist every gate that can throw to the pre-mutation point, including gates added by a later fix. Checklist: (a) any wrapper writing into an input array operates on a private copy, not a view — restoring an attribute after corrupting a shared view is not a fix; (b) all throws, including later-added budget gates, precede the first in-place write — test the failing path leaves caller data intact; (c) paired-buffer APIs re-validate the shape invariant on setters, and FFI validates every array C++ indexes.
 
 ## [pat-20260802223312-d44c2d]
 Category: pattern
@@ -339,9 +358,12 @@ Every randomized path must be seed-controlled for reproducibility, and the full 
 ## [pat-20260802223421-6e2873]
 Category: pattern
 Tags: numerical, geostatistics, python, cpp, verification
-Changed: 2026-08-02T22:34:21.063029
+Changed: 2026-12-14T04:13:05.867476
+Status: observed
+Evidence: tmp/s3-synth-report.md F-007; hpgl-reborn@fdfaf62:src/geo_bsd/variogram.py
+Reviewed: 2026-12-14T04:13:05.867476
 
-Parallel implementations of the same algorithm must agree on the METRIC and all binning conventions, not just the API signature. (1) Metric: a Python fallback that bins by raw Euclidean distance while the C++ kernels bin by projection onto the anisotropy axis produces different curves for identical inputs (2-M-13: lag-3 4.5000 vs 3.6937). (2) Self-pair handling: the grid kernel counted zero-distance self-pairs into lag 0 while the point-set skips idx1==idx2 (E-M74, nugget diluted on the grid path); the Python CubeScan still bins the (0,0,0) offset into lag 0 (5*last-cell-count zero-var self-pairs), value-equivalent so a value-based pin passes, but count-sensitive comparisons and FirstLagDistance>0 templates diverge. (3) Interval convention: grid closed intervals double-count exact band-end distances while point-set/Python are half-open (E-M75). (4) Hemisphere/overlap handling and accumulation precision (float32 vs double; E-M10) diverge too. (5) Exact-equality lag binning drops legitimate pairs at fractional coordinate spacing (0.5-m spacing -> zero pairs; III-15) — use tolerance-based matching. Fix: document and match the metric + self-pair policy + interval convention + hemisphere handling + accumulation precision, and add cross-language equivalence tests. Checklist: (a) grep each kernel's binning metric; the Python fallback must match the C++ reference; (b) compare self-pair filters and interval boundaries across twins and test band-end and zero-offset distances; (c) use tolerance, never exact float equality, in distance binning.
+Parallel implementations of the same algorithm must agree on the METRIC and all binning conventions, not just the API signature. (1) Metric: a Python fallback that bins by raw Euclidean distance while the C++ kernels bin by projection onto the anisotropy axis produces different curves for identical inputs (2-M-13: lag-3 4.5000 vs 3.6937). (2) Self-pair handling: the grid kernel counted zero-distance self-pairs into lag 0 while the point-set skips idx1==idx2 (E-M74, nugget diluted on the grid path); the Python CubeScan still bins the (0,0,0) offset into lag 0 (5*last-cell-count zero-var self-pairs), value-equivalent so a value-based pin passes, but count-sensitive comparisons and FirstLagDistance>0 templates diverge. (3) Interval convention: grid closed intervals double-count exact band-end distances while point-set/Python are half-open (E-M75). (4) Hemisphere/overlap handling and accumulation precision (float32 vs double; E-M10) diverge too. (5) Exact-equality lag binning drops legitimate pairs at fractional coordinate spacing (0.5-m spacing -> zero pairs; III-15) — use tolerance-based matching. (6) Pair weighting: enumerating both +v and -v offsets counts an unordered pair twice when the mirror lies inside an asymmetric search window and once when it does not, so the per-lag statistic becomes a mix-weighted mean rather than an unordered-pair semivariogram. Count each unordered pair exactly once, or weight by the enumeration factor. Fix: document and match the metric + self-pair policy + interval convention + hemisphere handling + accumulation precision + pair weighting, and add cross-language equivalence tests. Checklist: (a) grep each kernel's binning metric; the Python fallback must match the C++ reference; (b) compare self-pair filters and interval boundaries across twins and test band-end and zero-offset distances; (c) use tolerance, never exact float equality, in distance binning.
 
 ## [got-20260803001248-1d7a62]
 Category: gotcha
@@ -481,9 +503,12 @@ Some hpgl-reborn sources are committed with CRLF (for example src/geo_bsd/_cvari
 ## [got-20261024205658-f010f8]
 Category: gotcha
 Tags: concurrency, openmp, cpp, ffi, progress
-Changed: 2026-10-24T20:56:58.060480
+Changed: 2026-12-14T04:13:58.121687
+Status: observed
+Evidence: tmp/s3-synth-report.md F-008; hpgl-reborn@working tree, HEAD fdfaf62:src/geo_bsd/hpgl/output.cpp
+Reviewed: 2026-12-14T04:13:58.121687
 
-Progress/cancel callbacks have two delivery defects. (a) Invoking the user handler while holding an unnamed `#pragma omp critical` deadlocks any nested call that reaches the same critical: unnamed criticals are ONE process-global lock, so a same-thread re-entrant call self-deadlocks even at one thread, and a recursive Python-side lock does not help. Record the event and invoke the handler after releasing the critical, or make the handler path lock-free. (b) Delivering events only on an exact iterations/10 multiple, and invoking the handler only from the master thread, silently drops worker-consumed crossings - measured 11 deliveries at 1 thread versus 6/3-4/1-2 at 2/4/8 threads, with the cancel opportunity lost with them. A reduction that discards events is not delivery: queue the pending crossing and deliver it when a permitted thread runs.
+Progress/cancel callbacks have two delivery defects. (a) Invoking the user handler while holding an unnamed `#pragma omp critical` deadlocks any nested call that reaches the same critical: unnamed criticals are ONE process-global lock, so a same-thread re-entrant call self-deadlocks even at one thread, and a recursive Python-side lock does not help. Record the event and invoke the handler after releasing the critical, or make the handler path lock-free. (b) Delivering events only on an exact iterations/10 multiple, and invoking the handler only from the master thread, silently drops worker-consumed crossings - measured 11 deliveries at 1 thread versus 6/3-4/1-2 at 2/4/8 threads, with the cancel opportunity lost with them. A reduction that discards events is not delivery: queue the pending crossing and deliver it when a permitted thread runs. (c) A deferred crossing queue also needs an end-of-run drain: if the only drain point is a later master-thread update, every crossing consumed after the master's last one is discarded, and the next run's zero-percent call clears the leftovers as stale. Flush the pending queue in stop() under the handler mutex and deliver it on a permitted thread.
 
 ## [got-20261024205658-73ff3d]
 Category: gotcha
@@ -491,4 +516,114 @@ Tags: io, testing, samples, book, cwd
 Changed: 2026-10-24T20:56:58.147464
 
 solved_problems_book/** scripts open their data by bare relative name (for example open('DBHdata.txt')), so they run only with CWD = the script's own directory; invoking one from the repo root raises FileNotFoundError while the same script succeeds from its directory. sample-scripts/* resolve paths from __file__ but write outputs to a CWD-relative results/. Any gate or test that executes a book script must chdir to its directory; a repo-root failure is not evidence the script is broken.
+
+## [got-20261214041304-4db74e]
+Category: gotcha
+Tags: caps, admission, numerical, cpp, geostatistics
+Changed: 2026-12-14T04:13:04.852490
+Status: observed
+Evidence: tmp/s3-synth-report.md F-001; tmp/s4i2-synth-report.md G-03; hpgl-reborn@fdfaf62:src/geo_bsd/hpgl/sugarbox_neighbour_lookup.h,clusterizer.cpp
+Reviewed: 2026-12-14T04:13:04.852490
+
+An admission cap silently defines the result when it is applied during candidate collection instead of after ranking. (a) A fixed scan-count cap on evaluated offsets makes the admitted neighbours a distance prefix (~28.8 cells at 100 000 evaluations) independent of the covariance model's range, and a non-zero count suppresses the pure-nugget fallback, so data at a covariance-relevant distance is never admitted while the call reports success. (b) A global copy cap applied in cluster-visit order (center, faces, edges, corners) before any covariance ranking biases the admitted set directionally once the cap binds, and the caller ignores the returned truncation flag. Rule: rank first and cap the ranked set, or make the truncation observable (throw, or a flag/counter the caller checks); a cap that changes which data is used is an admission decision, not an allocation bound. Prevention: mechanical - cap APIs return an explicit truncated flag or throw, and a regression test exercises the binding threshold (the existing cap tests used 17 550 and 16 000 candidates against a 20 000 cap, so none pinned truncation).
+
+## [got-20261214041304-dfeff5]
+Category: gotcha
+Tags: io, parsing, contract, cross-language, python, regex
+Changed: 2026-12-14T04:13:04.963666
+Status: observed
+Evidence: tmp/s3-synth-report.md F-012,F-024,F-025,F-026; tmp/s5-verify-synth-report.md VF2-2; hpgl-reborn@fdfaf62:src/geo_bsd/geo.py,src/geo_bsd/hpgl/property_writer.cpp
+Reviewed: 2026-12-14T04:13:04.963666
+
+A file/property format with several implementations - writer, fast parser, slow parser, validator, restated consumer path - drifts silently when each side restates the rule instead of sharing it. Observed failure modes in one contract: the writer's name validation omits the numeric-token case, and the slow parser treats the writer's own name line as the first datum (every value and mask shifts by one, no error); the GSLIB-rejection fingerprint exists in the continuous slow parser only, so the indicator loader returns a GSLIB file as data; a reader requires exactly one record per line and a bare-integer count line, rejecting free-format files the reference format accepts; and a producer moved its output into a results/ subdirectory while the consumer kept the bare filename. The same drift appears inside a single language: Python re.IGNORECASE applies Unicode case folding, so a regex mirroring an ASCII/C parser accepts U+0130/U+0131 as i; add re.ASCII to any grammar-mirroring regex. Rule: one grammar, one predicate, one path constant, either shared in code or pinned by a round-trip test that pushes each writer's output through every reader and every consumer. Prevention: mechanical - a round-trip test per format and reader pair, and a grep for each grammar rule and constant must resolve to one definition.
+
+## [pat-20261214041305-2a53b6]
+Category: pattern
+Tags: fix, propagation, cross-language, workflow
+Changed: 2026-12-14T04:13:05.066484
+Status: observed
+Evidence: tmp/s3-synth-report.md F-006,F-055,F-062,F-032; tmp/s4i2-synth-report.md G-01; tmp/s5-verify-synth-report.md M3
+Reviewed: 2026-12-14T04:13:05.066484
+
+A fix is complete only when every sibling site implements it; the half-applied fix is this codebase's dominant recurrence. Observed shapes: a guard added at the C ABI but not at the shipped C++ entry point; a kernel work gate not mirrored at the C entry; a basedir argument rolled out to ten scripts and missed by the eleventh; a producer's output path changed while its consumer was left on the old path; a property-name rule landed in the writer and its Python mirror; a memory gate that counted some but not all allocations a call makes. The failure is not the first edit but the siblings the first edit implies. Rule: define a fix's writable set as the grep result for the mechanism across src, tests and sample-scripts, land one change per mechanism with every instance, and re-grep after editing; one regression pin per instance, not per fix. Prevention: mechanical - require an Instances checklist (file:line, FIXED/NOT FIXED) per fix and gate on it.
+
+## [got-20261214041305-cf4146]
+Category: gotcha
+Tags: cancellation, error-handling, progress, cpp, ffi
+Changed: 2026-12-14T04:13:58.211830
+Status: observed
+Evidence: tmp/s3-synth-report.md F-054,F-059; tmp/s4i2-synth-report.md G-10; hpgl-reborn@fdfaf62:src/geo_bsd/hpgl/indicator_kriging.h
+Reviewed: 2026-12-14T04:13:58.211830
+
+A run that stops early must announce it; a partial result returned as success is silent corruption for the caller. (a) Cancellation: a kernel that checks the cancel flag, breaks its loop, then falls through to the normal return hands back a partly written output map; the family contract is to throw a catchable exception after the loop naming the partial output, as SGS and cokriging do, and the indicator/median kernels did not. Publish the partial stats before that throw so the caller can inspect what ran. (b) Skipped work: a counter incremented for nodes skipped by the ndmin gate but never exported through the ABI/ctypes/Python stats means a run that left 126 of 144 cells unsimulated returns as a normal success with no warning, exception or sentinel field. The checkable form is a population partition: computed + skipped + without-neighbours + singularity must equal the expected total, and the partial result warns whenever the skipped term is non-zero. (c) Fallback: a strict reader that fails and is downgraded to a lenient load with only a log warning makes corrupt input look loaded. Rule: any early stop (cancel, cap, skip, fallback) needs a signal the caller reads and must not share the success return with a complete run; a counter with no consumer is not a signal. Prevention: mechanical - a test per early-stop path asserting a distinguishable error or result flag, and a grep for skip/cancel counters with zero readers.
+
+## [got-20261214041305-fdfdbf]
+Category: gotcha
+Tags: numerical, stats, cross-language, python, cpp
+Changed: 2026-12-14T04:13:05.281468
+Status: observed
+Evidence: tmp/s3-synth-report.md F-009,F-030; hpgl-reborn@fdfaf62:src/geo_bsd/geo.py:2513,src/geo_bsd/variogram.py:1243
+Reviewed: 2026-12-14T04:13:05.281468
+
+Metric accounting: the denominator's unit and axis must be the same as the numerator's. (a) Comparing a Python 'expected' computed in cells against C++ counters that are per (node x category) for indicator kriging makes the 'cells could not be kriged' warning unreachable, because calculated is N*K while expected is N; median-IK counters are per node over all nodes including informed ones, under-reporting by the informed count. (b) An indicator-correlation accumulator divides per-value sums by int(valid.sum()), which counts value x pair entries, so with two values every correlation is halved and the count doubles. Rule: name each statistic's unit (cell, node, node x category, pair) in the API and convert at the consumer; a diagnosis gate whose two sides use different units is dead logic that ships a false negative. Prevention: mechanical - a unit tag in the stats contract and a test that a partial failure fires the warning at each category count.
+
+## [got-20261214041305-c4c579]
+Category: gotcha
+Tags: testing, config, python, documentation
+Changed: 2026-12-14T04:13:58.301398
+Status: observed
+Evidence: tmp/s3-synth-report.md F-051; tmp/s5-verify-synth-report.md M4; hpgl-reborn@fdfaf62:pyproject.toml:318
+Reviewed: 2026-12-14T04:13:58.301398
+
+A default marker selection in pytest addopts changes the meaning of every documented bare command. Setting addopts = -m 'not slow' protects a bare pytest from machine-heavy fixtures, but a documented 'full suite' command (pytest tests/python/) then silently deselects the slow tests (30 of 1588 here), and a wholly-slow test file collects zero. The invocations that select everything are `pytest tests/python/ -m "slow or not slow"` and `python tests/run_tests.py all --slow` (1588 collected and run each). Rule: the default and every documented command must name the same selection, and a gate must run the documented command verbatim against the collected count; adding a marker default is a documentation change as much as a config change. Prevention: mechanical - a --collect-only equality check between the documented full-suite command and the total test count.
+
+## [got-20261214041305-2ce3d2]
+Category: gotcha
+Tags: windows, io, encoding, cpp
+Changed: 2026-12-14T04:13:05.493644
+Status: observed
+Evidence: tmp/s3-synth-report.md F-011; hpgl-reborn@fdfaf62:src/geo_bsd/hpgl/read_inc_file.cpp
+Reviewed: 2026-12-14T04:13:05.493644
+
+On Windows, a C/C++ file API taking const char* (fopen, MoveFileExA, std::remove) decodes the path in the active ANSI code page, while a Python UTF-8 producer hands it UTF-8 bytes; any non-ASCII path component fails (ENOENT) or targets the wrong file, and a fallback that catches the error makes the file look missing. Use _wfopen/MoveFileExW with MultiByteToWideChar(CP_UTF8) for every path-taking call on Windows, converted in one shared helper. Prevention: mechanical - a Windows test with a non-ASCII directory and a grep for char* file APIs in platform code.
+
+## [got-20261214041315-86a521]
+Category: gotcha
+Tags: ffi, abi, ctypes, struct, api
+Changed: 2026-12-14T04:13:15.373848
+Status: observed
+Evidence: tmp/s4i2-synth-report.md G-10 (fix-design gap 3), G-03 (gap 3); hpgl-reborn@working tree, HEAD fdfaf62:src/geo_bsd/hpgl/api.h
+Reviewed: 2026-12-14T04:13:15.373848
+
+A struct passed or returned by value across the C boundary is an ABI contract with its ctypes mirror: appending a field changes size and layout, and a wrapper bound against the old definition reads the wrong bytes with no error. New observables belong behind a new accessor, or in a value the Python layer can derive from fields already exported, not in a field appended to a shared stats struct; if the struct must change, change the header and the ctypes field list in the same commit and treat it as an ABI break. hpgl-reborn: the kriging stats struct is returned by value (api.h:160-167); the design that would have exported a new counter through it was rejected for this reason, and the accepted design derives the value in Python. Checklist: (a) grep structs crossing ctypes by value; (b) a new diagnostic field on one is an ABI change - prefer an accessor; (c) verify the ctypes Structure field order and size against the header whenever either side moves; (d) test the rebuilt Python binding, not just the C++ unit.
+
+## [got-20261214041315-eb2d6f]
+Category: gotcha
+Tags: build, cmake, config, schema, packaging
+Changed: 2026-12-14T04:13:15.917261
+Status: observed
+Evidence: tmp/s3-synth-report.md F-003; hpgl-reborn@working tree, HEAD fdfaf62:CMakePresets.json
+Reviewed: 2026-12-14T04:13:15.917261
+
+Schema-versioned config files gate individual fields, so raising only the declared version can leave the file invalid. hpgl-reborn: CMakePresets.json declared version 2 while using installDir, a v3-only field, and CMake rejected the file; the stored 'one character' fix (bump the version) cannot work in either direction without a second edit - either raise the declared CMake floor to 3.21 (cmakeMinimumRequired) and keep version 3, or drop installDir and keep version 2. Validate a changed schema file with the real consumer, not with the schema number alone. Checklist: (a) list which fields require which minimum schema version; (b) change the version and its gated fields together and run the real tool; (c) a design that only changes a version number is not a validated design.
+
+## [got-20261214041316-cd15e5]
+Category: gotcha
+Tags: numerical, solver, fallback, reachability
+Changed: 2026-12-14T04:13:16.024948
+Status: observed
+Evidence: tmp/s3-synth-report.md F-013,F-069; hpgl-reborn@working tree, HEAD fdfaf62:src/geo_bsd/hpgl/gauss_solver.cpp
+Reviewed: 2026-12-14T04:13:16.024948
+
+A corrective branch must be reachable from every failure class it serves; nesting it inside a pre-check gate that only some failures satisfy makes it dead for the rest. hpgl-reborn: the Schur-complement fallback for a failed factorization sits inside the matrix-magnitude gate (gauss_solver.cpp:207-236), so a near-singular system that passes the magnitude gate never reaches the correction and proceeds with a bad solve; a constructible ordinary-weight counterexample exists, while the end-to-end public-API path is LIKELY rather than traced. Checklist: (a) for every corrective arm, enumerate the failure classes it serves and show each passes the enclosing gate; (b) if a class can fail the gate, hoist the correction out or add a gate condition for it; (c) pin the correction with an input that fails the solve but passes every outer gate.
+
+## [got-20261214041323-9a007b]
+Category: gotcha
+Tags: testing, python, imports, fixtures
+Changed: 2026-12-14T04:13:23.528462
+Status: observed
+Evidence: tmp/s3-synth-report.md F-050,F-068; hpgl-reborn@fdfaf62:tests/python/conftest.py
+Reviewed: 2026-12-14T04:13:23.528462
+
+A test gate that skips on a missing optional native library must catch the whole import failure tuple. A module-level `except ImportError` around an optional native import does not catch OSError, which is what a missing or ABI-incompatible .so raises, so the intended skip becomes a collection error and the whole test session aborts instead of skipping. Catch `(ImportError, OSError)` and call pytest.skip(allow_module_level=True) at module scope; use the same tuple in every module-scope guard (a suite had nine such guards, one already missing the OSError leg). Prevention: mechanical - one shared skip-on-import helper, and a subprocess test that runs a file import path with the native library absent.
 
